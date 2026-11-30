@@ -1,23 +1,31 @@
-### Variável base da API
 @baseUrl = http://localhost:8080/monitorizacao/api
 
-### EP01 - Criar nova encomenda com volume e sensor (espera 201 Created)
+### Listar todas as encomendas (espera 200 OK)
+GET {{baseUrl}}/orders
+
+### EP01 - Criar nova encomenda com volumes e sensores (espera 201 Created)
 POST {{baseUrl}}/orders
 Content-Type: application/json
 
 {
-  "orderId": 23456,
+  "orderId": 23457,
   "clientId": 10001,
   "volumes": [
     {
-      "volumeId": 1,
+      "volumeId": 10,
       "packageType": "Caixa isotérmica",
-      "products": ["Gelado de morango XPTO"],
+      "products": ["Vacinas"],
       "sensors": [
-        {
-          "id": "TEMP-001",
-          "type": "temperature"
-        }
+        { "id": "TEMP-010", "type": "temperature" }
+      ]
+    },
+    {
+      "volumeId": 11,
+      "packageType": "Caixa reforçada",
+      "products": ["Monitor portátil"],
+      "sensors": [
+        { "id": "GPS-011", "type": "gps" },
+        { "id": "ACC-011", "type": "acceleration" }
       ]
     }
   ]
@@ -34,45 +42,35 @@ Content-Type: application/json
 }
 
 ### EP09 - Consultar detalhes da encomenda (espera 200 OK)
-GET {{baseUrl}}/orders/23456
+GET {{baseUrl}}/orders/23457
 
-### EP09 (inexistente) - Deve devolver 404 Not Found
-GET {{baseUrl}}/orders/99999
-
-### EP06 - Adicionar novo volume e sensores à encomenda (espera 201 Created)
-POST {{baseUrl}}/orders/23456/volumes
+### EP06 - Adicionar novo volume e sensor à encomenda (espera 201 Created)
+POST {{baseUrl}}/orders/23457/volumes
 Content-Type: application/json
 
 {
   "volumes": [
     {
-      "volumeId": 2,
-      "packageType": "Embalagem original",
-      "products": ["Aparelho de televisão modelo ABC"],
+      "volumeId": 12,
+      "packageType": "Caixa extra",
+      "products": ["Cabos HDMI"],
       "sensors": [
-        {
-          "id": "GPS-002",
-          "type": "gps"
-        },
-        {
-          "id": "ACC-002",
-          "type": "acceleration"
-        }
+        { "id": "ACC-012", "type": "acceleration" }
       ]
     }
   ]
 }
 
-### EP07 - Marcar volume 2 como entregue e desativar sensores (espera 200 OK)
-PATCH {{baseUrl}}/orders/23456/volumes/2/status
+### EP07 - Marcar volume 10 como entregue (espera 200 OK e desativa TEMP-010)
+PATCH {{baseUrl}}/orders/23457/volumes/10/status
 Content-Type: application/json
 
 {
   "status": "delivered"
 }
 
-### EP05 - Marcar encomenda como entregue e desativar sensores restantes (espera 200 OK)
-PATCH {{baseUrl}}/orders/23456/status
+### EP05 - Marcar encomenda como entregue (espera 200 OK e desativa restantes sensores)
+PATCH {{baseUrl}}/orders/23457/status
 Content-Type: application/json
 
 {
