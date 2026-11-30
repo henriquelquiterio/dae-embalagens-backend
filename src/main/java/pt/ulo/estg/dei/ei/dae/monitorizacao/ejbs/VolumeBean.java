@@ -8,6 +8,9 @@ import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.VolumeDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Order;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyConstraintViolationException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityExistsException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityNotFoundException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,14 +21,14 @@ public class VolumeBean {
     private EntityManager entityManager;
 
     public Volume create(String code, String description, String status,
-                         Double minTemperature, Double maxTemperature, String orderCode) {
+                         Double minTemperature, Double maxTemperature, String orderCode) throws MyEntityNotFoundException {
         List<Order> orders = entityManager.createQuery(
                         "SELECT o FROM Order o WHERE o.code = :code", Order.class)
                 .setParameter("code", orderCode)
                 .getResultList();
 
         if (orders.isEmpty()) {
-            throw new IllegalArgumentException("Encomenda não encontrada: " + orderCode);
+            throw new MyEntityNotFoundException("Encomenda não encontrada: " + orderCode);
         }
 
         Order order = orders.get(0);
@@ -35,18 +38,23 @@ public class VolumeBean {
         return volume;
     }
 
-    public Volume createVolumeForOrder(Order order, VolumeDTO dto) {
+    public Volume createVolumeForOrder(Order order, VolumeDTO dto)
+            throws MyEntityExistsException, MyConstraintViolationException {
+        if (dto == null) {
+            throw new MyConstraintViolationException("Dados do volume inválidos.");
+        }
+
         Order managedOrder = entityManager.contains(order) ? order : entityManager.merge(order);
         String volCode = dto.getVolumeId() != null ? String.valueOf(dto.getVolumeId()) : null;
 
         if (volCode != null && findInOrder(managedOrder, volCode) != null) {
-            throw new IllegalStateException("O volume " + volCode + " já existe na encomenda " + managedOrder.getCode());
+            throw new MyEntityExistsException("O volume " + volCode + " já existe na encomenda " + managedOrder.getCode());
         }
 
         if (dto.getSensors() != null) {
             for (SensorDTO sDto : dto.getSensors()) {
                 if (sDto.getId() != null && findSensorByCode(sDto.getId()) != null) {
-                    throw new IllegalStateException("O sensor " + sDto.getId() + " já existe noutro volume.");
+                    throw new MyEntityExistsException("O sensor " + sDto.getId() + " já existe noutro volume.");
                 }
             }
         }
@@ -76,7 +84,12 @@ public class VolumeBean {
         return volume;
     }
 
-    public List<Long> addVolumesToOrder(Order order, List<VolumeDTO> volumeDTOs) {
+    public List<Long> addVolumesToOrder(Order order, List<VolumeDTO> volumeDTOs)
+            throws MyEntityExistsException, MyConstraintViolationException {
+        if (volumeDTOs == null || volumeDTOs.isEmpty()) {
+            throw new MyConstraintViolationException("A lista de volumes não pode estar vazia.");
+        }
+
         Order managedOrder = entityManager.createQuery(
                         "SELECT DISTINCT o FROM Order o " +
                                 "LEFT JOIN FETCH o.volumes " +
@@ -102,14 +115,6 @@ public class VolumeBean {
         return addedIds;
     }
 
-    public Volume find(String code) {
-        List<Volume> results = entityManager.createQuery(
-                        "SELECT v FROM Volume v WHERE v.code = :code", Volume.class)
-                .setParameter("code", code)
-                .getResultList();
-        return results.isEmpty() ? null : results.get(0);
-    }
-
     public Volume findInOrder(Order order, String volumeId) {
         if (order.getVolumes() == null) {
             return null;
@@ -122,28 +127,12 @@ public class VolumeBean {
         return null;
     }
 
-    public List<Volume> getAll() {
-        return entityManager.createNamedQuery("getAllVolumes", Volume.class).getResultList();
-    }
-
-    public List<Volume> getByOrder(String orderCode) {
-        return entityManager.createQuery(
-                        "SELECT v FROM Volume v WHERE v.order.code = :code ORDER BY v.code",
-                        Volume.class)
-                .setParameter("code", orderCode)
-                .getResultList();
-    }
-
-    public Volume updateStatus(String code, String status) {
-        Volume volume = find(code);
-        if (volume == null) {
-            throw new IllegalArgumentException("Volume não encontrado: " + code);
+    public List<String> updateStatusAndDeactivateSensors(Order order, String volumeId, String newStatus)
+            throws MyEntityNotFoundException, MyConstraintViolationException {
+        if (newStatus == null || newStatus.isBlank()) {
+            throw new MyConstraintViolationException("O campo status é obrigatório.");
         }
-        volume.setStatus(status);
-        return entityManager.merge(volume);
-    }
 
-    public List<String> updateStatusAndDeactivateSensors(Order order, Volume volume, String newStatus) {
         Order managedOrder = entityManager.createQuery(
                         "SELECT DISTINCT o FROM Order o " +
                                 "LEFT JOIN FETCH o.volumes " +
@@ -160,9 +149,9 @@ public class VolumeBean {
                     .getResultList();
         }
 
-        Volume managedVolume = findInOrder(managedOrder, volume.getCode() != null ? volume.getCode() : String.valueOf(volume.getId()));
+        Volume managedVolume = findInOrder(managedOrder, volumeId);
         if (managedVolume == null) {
-            managedVolume = entityManager.merge(volume);
+            throw new MyEntityNotFoundException("Volume não encontrado na encomenda: " + volumeId);
         }
 
         List<String> deactivatedSensors = new ArrayList<>();

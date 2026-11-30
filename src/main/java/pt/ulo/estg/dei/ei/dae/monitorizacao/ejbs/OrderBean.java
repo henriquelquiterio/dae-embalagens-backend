@@ -10,6 +10,9 @@ import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Client;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Order;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyConstraintViolationException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityExistsException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityNotFoundException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,10 +25,13 @@ public class OrderBean {
     @EJB
     private VolumeBean volumeBean;
 
-    public Order create(String code, String status, String clientUsername) {
+    public Order create(String code, String status, String clientUsername) throws MyEntityNotFoundException, MyEntityExistsException {
+        if (find(code) != null) {
+            throw new MyEntityExistsException("A encomenda já existe: " + code);
+        }
         Client client = entityManager.find(Client.class, clientUsername);
         if (client == null) {
-            throw new IllegalArgumentException("Cliente não encontrado: " + clientUsername);
+            throw new MyEntityNotFoundException("Cliente não encontrado: " + clientUsername);
         }
 
         Order order = new Order(code, status, client);
@@ -36,15 +42,20 @@ public class OrderBean {
         return order;
     }
 
-    public Order createFromDTO(OrderDTO request) {
+    public Order createFromDTO(OrderDTO request)
+            throws MyEntityExistsException, MyEntityNotFoundException, MyConstraintViolationException {
+        if (request == null || request.getOrderId() == null || request.getClientId() == null) {
+            throw new MyConstraintViolationException("orderId e clientId são obrigatórios.");
+        }
+
         String orderCode = String.valueOf(request.getOrderId());
         if (findByExternalOrCode(orderCode) != null) {
-            throw new IllegalStateException("A encomenda " + request.getOrderId() + " já existe.");
+            throw new MyEntityExistsException("A encomenda " + request.getOrderId() + " já existe.");
         }
 
         Client client = findClientById(request.getClientId());
         if (client == null) {
-            throw new IllegalArgumentException("Cliente não encontrado com ID: " + request.getClientId());
+            throw new MyEntityNotFoundException("Cliente não encontrado com ID: " + request.getClientId());
         }
 
         Order order = new Order(orderCode, "in_transit", client);
@@ -88,7 +99,7 @@ public class OrderBean {
         }
     }
 
-    public Order findWithDetailsByExternalOrCode(String orderId) {
+    public Order findWithDetailsByExternalOrCode(String orderId) throws MyEntityNotFoundException {
         List<Order> results = entityManager.createQuery(
                         "SELECT DISTINCT o FROM Order o " +
                                 "LEFT JOIN FETCH o.client " +
@@ -118,7 +129,11 @@ public class OrderBean {
             }
         }
 
-        if (order != null && order.getVolumes() != null && !order.getVolumes().isEmpty()) {
+        if (order == null) {
+            throw new MyEntityNotFoundException("Encomenda não encontrada: " + orderId);
+        }
+
+        if (order.getVolumes() != null && !order.getVolumes().isEmpty()) {
             entityManager.createQuery(
                             "SELECT DISTINCT v FROM Volume v " +
                                     "LEFT JOIN FETCH v.sensors " +
@@ -134,6 +149,26 @@ public class OrderBean {
         return entityManager.createNamedQuery("getAllOrders", Order.class).getResultList();
     }
 
+    public List<Order> getAllWithDetails() {
+        List<Order> orders = entityManager.createQuery(
+                        "SELECT DISTINCT o FROM Order o " +
+                                "LEFT JOIN FETCH o.client " +
+                                "LEFT JOIN FETCH o.volumes " +
+                                "ORDER BY o.id DESC", Order.class)
+                .getResultList();
+
+        if (!orders.isEmpty()) {
+            entityManager.createQuery(
+                            "SELECT DISTINCT v FROM Volume v " +
+                                    "LEFT JOIN FETCH v.sensors " +
+                                    "WHERE v.order IN :orders", Volume.class)
+                    .setParameter("orders", orders)
+                    .getResultList();
+        }
+
+        return orders;
+    }
+
     public List<Order> getByClient(String clientUsername) {
         return entityManager.createQuery(
                         "SELECT o FROM Order o WHERE o.client.username = :username ORDER BY o.createdAt DESC",
@@ -142,21 +177,13 @@ public class OrderBean {
                 .getResultList();
     }
 
-    public Order updateStatus(String code, String status) {
-        Order order = find(code);
-        if (order == null) {
-            throw new IllegalArgumentException("Encomenda não encontrada: " + code);
-        }
-        order.setStatus(status);
-        return entityManager.merge(order);
-    }
-
-    public List<String> updateStatusAndDeactivateSensors(Order order, String newStatus) {
-        Order managedOrder = findWithDetailsByExternalOrCode(order.getCode());
-        if (managedOrder == null) {
-            managedOrder = order;
+    public List<String> updateStatusAndDeactivateSensors(String orderId, String newStatus)
+            throws MyEntityNotFoundException, MyConstraintViolationException {
+        if (newStatus == null || newStatus.isBlank()) {
+            throw new MyConstraintViolationException("O campo status é obrigatório.");
         }
 
+        Order managedOrder = findWithDetailsByExternalOrCode(orderId);
         List<String> deactivatedSensors = new ArrayList<>();
 
         if ("delivered".equalsIgnoreCase(managedOrder.getStatus())) {
