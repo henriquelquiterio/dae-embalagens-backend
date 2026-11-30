@@ -22,7 +22,7 @@ public class Sensor implements Serializable {
     private String code;
 
     @NotBlank
-    private String type; // TEMPERATURE, HUMIDITY, SHOCK, GPS
+    private String type; // TEMPERATURE, PRESSURE, ACCELERATION, GPS
 
     @NotBlank
     private String unit; // °C, %, G, lat/lon

@@ -1,3 +1,4 @@
+
 services:
 
   dbserver:
@@ -8,6 +9,8 @@ services:
       - POSTGRES_PASSWORD
     ports:
       - "5432:5432"
+    volumes:
+      - monitorizacao_data:/var/lib/postgresql/data
 
   mailserver:
     image: ghusta/fakesmtp
@@ -36,3 +39,6 @@ services:
     ports:
       - "8080:8080"
       - "9990:9990"
+
+volumes:
+  monitorizacao_data:

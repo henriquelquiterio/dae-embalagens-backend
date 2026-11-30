@@ -1,0 +1,84 @@
+
+@baseUrl = http://127.0.0.1:8080/monitorizacao/api
+
+### Teste 1 - Sensor de temperatura
+POST {{baseUrl}}/sensors/TEMP-001/messages
+Content-Type: application/json
+
+{
+  "value": -19.5,
+  "unit": "Celsius"
+}
+
+### Teste 2 - Sensor de pressão
+POST {{baseUrl}}/sensors/PRES-001/messages
+Content-Type: application/json
+
+{
+  "value": 1015.0,
+  "unit": "hPa"
+}
+
+### Teste 3 - Sensor de aceleração
+POST {{baseUrl}}/sensors/ACC-002/messages
+Content-Type: application/json
+
+{
+  "value": 6.0,
+  "unit": "g"
+}
+
+### Teste 4 - Sensor GPS
+POST {{baseUrl}}/sensors/GPS-002/messages
+Content-Type: application/json
+
+{
+  "latitude": 39.7436,
+  "longitude": -8.8071
+}
+
+### Teste 5 - Sensor inexistente
+POST {{baseUrl}}/sensors/TESTE-999/messages
+Content-Type: application/json
+
+{
+  "value": 20.0,
+  "unit": "Celsius"
+}
+
+### Teste 6 - Unidade inválida
+POST {{baseUrl}}/sensors/TEMP-001/messages
+Content-Type: application/json
+
+{
+  "value": -19.5,
+  "unit": "kg"
+}
+
+### Teste 7 - Última leitura dos sensores de temperatura ativos
+GET {{baseUrl}}/sensors/active/readings/temperature
+Accept: application/json
+
+### Teste 8 - Última leitura dos sensores de pressão ativos
+GET {{baseUrl}}/sensors/active/readings/pressure
+Accept: application/json
+
+### Teste 9 - Última leitura dos sensores de aceleração ativos
+GET {{baseUrl}}/sensors/active/readings/acceleration
+Accept: application/json
+
+### Teste 10 - Histórico de temperatura
+GET {{baseUrl}}/sensors/TEMP-001/readings
+Accept: application/json
+
+### Teste 11 - Histórico de GPS
+GET {{baseUrl}}/sensors/GPS-002/readings
+Accept: application/json
+
+### Teste 12 - Histórico de aceleração
+GET {{baseUrl}}/sensors/ACC-002/readings
+Accept: application/json
+
+### Teste 13 - Histórico de um sensor inexistente
+GET {{baseUrl}}/sensors/TESTE-999/readings
+Accept: application/json
