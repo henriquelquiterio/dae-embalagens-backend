@@ -36,10 +36,11 @@ public class VolumeBean {
     }
 
     public Volume createVolumeForOrder(Order order, VolumeDTO dto) {
+        Order managedOrder = entityManager.contains(order) ? order : entityManager.merge(order);
         String volCode = dto.getVolumeId() != null ? String.valueOf(dto.getVolumeId()) : null;
 
-        if (volCode != null && findInOrder(order, volCode) != null) {
-            throw new IllegalStateException("O volume " + volCode + " já existe na encomenda " + order.getCode());
+        if (volCode != null && findInOrder(managedOrder, volCode) != null) {
+            throw new IllegalStateException("O volume " + volCode + " já existe na encomenda " + managedOrder.getCode());
         }
 
         if (dto.getSensors() != null) {
@@ -52,11 +53,11 @@ public class VolumeBean {
 
         String description = buildDescription(dto);
         String status = dto.getStatus() != null ? dto.getStatus() : "in_transit";
-        Volume volume = new Volume(volCode, description, status, null, null, order);
+        Volume volume = new Volume(volCode, description, status, null, null, managedOrder);
 
         entityManager.persist(volume);
-        if (order.getVolumes() != null) {
-            order.getVolumes().add(volume);
+        if (managedOrder.getVolumes() != null) {
+            managedOrder.getVolumes().add(volume);
         }
 
         if (dto.getSensors() != null) {
@@ -76,11 +77,28 @@ public class VolumeBean {
     }
 
     public List<Long> addVolumesToOrder(Order order, List<VolumeDTO> volumeDTOs) {
+        Order managedOrder = entityManager.createQuery(
+                        "SELECT DISTINCT o FROM Order o " +
+                                "LEFT JOIN FETCH o.volumes " +
+                                "WHERE o.id = :id", Order.class)
+                .setParameter("id", order.getId())
+                .getSingleResult();
+
+        if (managedOrder.getVolumes() != null && !managedOrder.getVolumes().isEmpty()) {
+            entityManager.createQuery(
+                            "SELECT DISTINCT v FROM Volume v " +
+                                    "LEFT JOIN FETCH v.sensors " +
+                                    "WHERE v.order = :order", Volume.class)
+                    .setParameter("order", managedOrder)
+                    .getResultList();
+        }
+
         List<Long> addedIds = new ArrayList<>();
         for (VolumeDTO dto : volumeDTOs) {
-            Volume created = createVolumeForOrder(order, dto);
+            Volume created = createVolumeForOrder(managedOrder, dto);
             addedIds.add(dto.getVolumeId() != null ? dto.getVolumeId() : created.getId());
         }
+        entityManager.flush();
         return addedIds;
     }
 
@@ -126,16 +144,37 @@ public class VolumeBean {
     }
 
     public List<String> updateStatusAndDeactivateSensors(Order order, Volume volume, String newStatus) {
+        Order managedOrder = entityManager.createQuery(
+                        "SELECT DISTINCT o FROM Order o " +
+                                "LEFT JOIN FETCH o.volumes " +
+                                "WHERE o.id = :id", Order.class)
+                .setParameter("id", order.getId())
+                .getSingleResult();
+
+        if (managedOrder.getVolumes() != null && !managedOrder.getVolumes().isEmpty()) {
+            entityManager.createQuery(
+                            "SELECT DISTINCT v FROM Volume v " +
+                                    "LEFT JOIN FETCH v.sensors " +
+                                    "WHERE v.order = :order", Volume.class)
+                    .setParameter("order", managedOrder)
+                    .getResultList();
+        }
+
+        Volume managedVolume = findInOrder(managedOrder, volume.getCode() != null ? volume.getCode() : String.valueOf(volume.getId()));
+        if (managedVolume == null) {
+            managedVolume = entityManager.merge(volume);
+        }
+
         List<String> deactivatedSensors = new ArrayList<>();
 
-        if ("delivered".equalsIgnoreCase(volume.getStatus())) {
+        if ("delivered".equalsIgnoreCase(managedVolume.getStatus())) {
             return deactivatedSensors;
         }
 
-        volume.setStatus(newStatus);
+        managedVolume.setStatus(newStatus);
 
-        if ("delivered".equalsIgnoreCase(newStatus) && volume.getSensors() != null) {
-            for (Sensor sensor : volume.getSensors()) {
+        if ("delivered".equalsIgnoreCase(newStatus) && managedVolume.getSensors() != null) {
+            for (Sensor sensor : managedVolume.getSensors()) {
                 if (sensor.isActive()) {
                     sensor.setActive(false);
                     deactivatedSensors.add(sensor.getCode());
@@ -143,21 +182,20 @@ public class VolumeBean {
             }
         }
 
-        if ("delivered".equalsIgnoreCase(newStatus) && order.getVolumes() != null && !order.getVolumes().isEmpty()) {
+        if ("delivered".equalsIgnoreCase(newStatus) && managedOrder.getVolumes() != null && !managedOrder.getVolumes().isEmpty()) {
             boolean allDelivered = true;
-            for (Volume v : order.getVolumes()) {
+            for (Volume v : managedOrder.getVolumes()) {
                 if (!"delivered".equalsIgnoreCase(v.getStatus())) {
                     allDelivered = false;
                     break;
                 }
             }
             if (allDelivered) {
-                order.setStatus("delivered");
+                managedOrder.setStatus("delivered");
             }
         }
 
-        entityManager.merge(volume);
-        entityManager.merge(order);
+        entityManager.flush();
         return deactivatedSensors;
     }
 

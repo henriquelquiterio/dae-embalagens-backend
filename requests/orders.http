@@ -1,0 +1,80 @@
+### Variável base da API
+@baseUrl = http://localhost:8080/monitorizacao/api
+
+### EP01 - Criar nova encomenda com volume e sensor (espera 201 Created)
+POST {{baseUrl}}/orders
+Content-Type: application/json
+
+{
+  "orderId": 23456,
+  "clientId": 10001,
+  "volumes": [
+    {
+      "volumeId": 1,
+      "packageType": "Caixa isotérmica",
+      "products": ["Gelado de morango XPTO"],
+      "sensors": [
+        {
+          "id": "TEMP-001",
+          "type": "temperature"
+        }
+      ]
+    }
+  ]
+}
+
+### EP01 (duplicado) - Deve devolver 409 Conflict
+POST {{baseUrl}}/orders
+Content-Type: application/json
+
+{
+  "orderId": 23456,
+  "clientId": 10001,
+  "volumes": []
+}
+
+### EP09 - Consultar detalhes da encomenda (espera 200 OK)
+GET {{baseUrl}}/orders/23456
+
+### EP09 (inexistente) - Deve devolver 404 Not Found
+GET {{baseUrl}}/orders/99999
+
+### EP06 - Adicionar novo volume e sensores à encomenda (espera 201 Created)
+POST {{baseUrl}}/orders/23456/volumes
+Content-Type: application/json
+
+{
+  "volumes": [
+    {
+      "volumeId": 2,
+      "packageType": "Embalagem original",
+      "products": ["Aparelho de televisão modelo ABC"],
+      "sensors": [
+        {
+          "id": "GPS-002",
+          "type": "gps"
+        },
+        {
+          "id": "ACC-002",
+          "type": "acceleration"
+        }
+      ]
+    }
+  ]
+}
+
+### EP07 - Marcar volume 2 como entregue e desativar sensores (espera 200 OK)
+PATCH {{baseUrl}}/orders/23456/volumes/2/status
+Content-Type: application/json
+
+{
+  "status": "delivered"
+}
+
+### EP05 - Marcar encomenda como entregue e desativar sensores restantes (espera 200 OK)
+PATCH {{baseUrl}}/orders/23456/status
+Content-Type: application/json
+
+{
+  "status": "delivered"
+}

@@ -44,14 +44,22 @@ public class OrderService {
             responseBody.put("activeSensors", activeSensors);
 
             return Response.status(Response.Status.CREATED).entity(responseBody).build();
-        } catch (IllegalStateException e) {
-            return Response.status(Response.Status.CONFLICT)
-                    .entity(Map.of("error", e.getMessage()))
-                    .build();
-        } catch (IllegalArgumentException e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("error", e.getMessage()))
-                    .build();
+        } catch (Exception e) {
+            Throwable root = e;
+            while (root != null) {
+                if (root instanceof IllegalStateException) {
+                    return Response.status(Response.Status.CONFLICT)
+                            .entity(Map.of("error", root.getMessage()))
+                            .build();
+                }
+                if (root instanceof IllegalArgumentException) {
+                    return Response.status(Response.Status.BAD_REQUEST)
+                            .entity(Map.of("error", root.getMessage()))
+                            .build();
+                }
+                root = root.getCause();
+            }
+            throw e;
         }
     }
 
@@ -59,7 +67,7 @@ public class OrderService {
     @GET
     @Path("/{orderId}")
     public Response getOrderDetails(@PathParam("orderId") String orderId) {
-        Order order = orderBean.findByExternalOrCode(orderId);
+        Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
         if (order == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Encomenda não encontrada: " + orderId))
@@ -79,7 +87,7 @@ public class OrderService {
                     .build();
         }
 
-        Order order = orderBean.findByExternalOrCode(orderId);
+        Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
         if (order == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Encomenda não encontrada: " + orderId))
@@ -100,7 +108,7 @@ public class OrderService {
     @POST
     @Path("/{orderId}/volumes")
     public Response addVolumesToOrder(@PathParam("orderId") String orderId, VolumesRequestDTO request) {
-        Order order = orderBean.findByExternalOrCode(orderId);
+        Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
         if (order == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Encomenda não encontrada: " + orderId))
@@ -115,11 +123,12 @@ public class OrderService {
 
         try {
             List<Long> addedVolumeIds = volumeBean.addVolumesToOrder(order, request.getVolumes());
-            int activeSensors = countActiveSensors(order);
+            Order updatedOrder = orderBean.findWithDetailsByExternalOrCode(orderId);
+            int activeSensors = countActiveSensors(updatedOrder);
 
             Map<String, Object> responseBody = new LinkedHashMap<>();
-            responseBody.put("orderId", parseLongId(order.getCode(), 0L));
-            responseBody.put("status", order.getStatus());
+            responseBody.put("orderId", parseLongId(updatedOrder.getCode(), 0L));
+            responseBody.put("status", updatedOrder.getStatus());
             responseBody.put("addedVolumes", addedVolumeIds);
             responseBody.put("activeSensors", activeSensors);
 
@@ -147,7 +156,7 @@ public class OrderService {
                     .build();
         }
 
-        Order order = orderBean.findByExternalOrCode(orderId);
+        Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
         if (order == null) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Encomenda não encontrada: " + orderId))
@@ -162,12 +171,13 @@ public class OrderService {
         }
 
         List<String> deactivatedSensors = volumeBean.updateStatusAndDeactivateSensors(order, volume, body.getStatus());
+        Order updatedOrder = orderBean.findWithDetailsByExternalOrCode(orderId);
 
         Map<String, Object> responseBody = new LinkedHashMap<>();
-        responseBody.put("orderId", parseLongId(order.getCode(), 0L));
+        responseBody.put("orderId", parseLongId(updatedOrder.getCode(), 0L));
         responseBody.put("volumeId", parseLongId(volume.getCode(), 0L));
         responseBody.put("status", volume.getStatus());
-        responseBody.put("orderStatus", order.getStatus());
+        responseBody.put("orderStatus", updatedOrder.getStatus());
         responseBody.put("deactivatedSensors", deactivatedSensors);
 
         return Response.ok(responseBody).build();
@@ -217,7 +227,7 @@ public class OrderService {
 
     private int countActiveSensors(Order order) {
         int count = 0;
-        if (order.getVolumes() != null) {
+        if (order != null && order.getVolumes() != null) {
             for (Volume v : order.getVolumes()) {
                 if (v.getSensors() != null) {
                     for (Sensor s : v.getSensors()) {

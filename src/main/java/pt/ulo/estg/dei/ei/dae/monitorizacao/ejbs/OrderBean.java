@@ -30,7 +30,9 @@ public class OrderBean {
 
         Order order = new Order(code, status, client);
         entityManager.persist(order);
-        client.getOrders().add(order);
+        if (client.getOrders() != null) {
+            client.getOrders().add(order);
+        }
         return order;
     }
 
@@ -57,7 +59,8 @@ public class OrderBean {
             }
         }
 
-        return order;
+        entityManager.flush();
+        return findWithDetailsByExternalOrCode(orderCode);
     }
 
     public Order find(String code) {
@@ -85,6 +88,48 @@ public class OrderBean {
         }
     }
 
+    public Order findWithDetailsByExternalOrCode(String orderId) {
+        List<Order> results = entityManager.createQuery(
+                        "SELECT DISTINCT o FROM Order o " +
+                                "LEFT JOIN FETCH o.client " +
+                                "LEFT JOIN FETCH o.volumes " +
+                                "WHERE o.code = :code OR o.code = :prefixed", Order.class)
+                .setParameter("code", orderId)
+                .setParameter("prefixed", "ENC-" + orderId)
+                .getResultList();
+
+        Order order = null;
+        if (!results.isEmpty()) {
+            order = results.get(0);
+        } else {
+            try {
+                Long id = Long.parseLong(orderId);
+                List<Order> byId = entityManager.createQuery(
+                                "SELECT DISTINCT o FROM Order o " +
+                                        "LEFT JOIN FETCH o.client " +
+                                        "LEFT JOIN FETCH o.volumes " +
+                                        "WHERE o.id = :id", Order.class)
+                        .setParameter("id", id)
+                        .getResultList();
+                if (!byId.isEmpty()) {
+                    order = byId.get(0);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        if (order != null && order.getVolumes() != null && !order.getVolumes().isEmpty()) {
+            entityManager.createQuery(
+                            "SELECT DISTINCT v FROM Volume v " +
+                                    "LEFT JOIN FETCH v.sensors " +
+                                    "WHERE v.order = :order", Volume.class)
+                    .setParameter("order", order)
+                    .getResultList();
+        }
+
+        return order;
+    }
+
     public List<Order> getAll() {
         return entityManager.createNamedQuery("getAllOrders", Order.class).getResultList();
     }
@@ -107,16 +152,21 @@ public class OrderBean {
     }
 
     public List<String> updateStatusAndDeactivateSensors(Order order, String newStatus) {
+        Order managedOrder = findWithDetailsByExternalOrCode(order.getCode());
+        if (managedOrder == null) {
+            managedOrder = order;
+        }
+
         List<String> deactivatedSensors = new ArrayList<>();
 
-        if ("delivered".equalsIgnoreCase(order.getStatus())) {
+        if ("delivered".equalsIgnoreCase(managedOrder.getStatus())) {
             return deactivatedSensors;
         }
 
-        order.setStatus(newStatus);
+        managedOrder.setStatus(newStatus);
 
-        if ("delivered".equalsIgnoreCase(newStatus) && order.getVolumes() != null) {
-            for (Volume volume : order.getVolumes()) {
+        if ("delivered".equalsIgnoreCase(newStatus) && managedOrder.getVolumes() != null) {
+            for (Volume volume : managedOrder.getVolumes()) {
                 volume.setStatus("delivered");
                 if (volume.getSensors() != null) {
                     for (Sensor sensor : volume.getSensors()) {
@@ -129,7 +179,7 @@ public class OrderBean {
             }
         }
 
-        entityManager.merge(order);
+        entityManager.flush();
         return deactivatedSensors;
     }
 
