@@ -1,17 +1,26 @@
 package pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs;
 
+import jakarta.ejb.EJB;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.OrderDTO;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.VolumeDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Client;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Order;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Stateless
 public class OrderBean {
     @PersistenceContext
     private EntityManager entityManager;
+
+    @EJB
+    private VolumeBean volumeBean;
 
     public Order create(String code, String status, String clientUsername) {
         Client client = entityManager.find(Client.class, clientUsername);
@@ -25,12 +34,55 @@ public class OrderBean {
         return order;
     }
 
+    public Order createFromDTO(OrderDTO request) {
+        String orderCode = String.valueOf(request.getOrderId());
+        if (findByExternalOrCode(orderCode) != null) {
+            throw new IllegalStateException("A encomenda " + request.getOrderId() + " já existe.");
+        }
+
+        Client client = findClientById(request.getClientId());
+        if (client == null) {
+            throw new IllegalArgumentException("Cliente não encontrado com ID: " + request.getClientId());
+        }
+
+        Order order = new Order(orderCode, "in_transit", client);
+        entityManager.persist(order);
+        if (client.getOrders() != null) {
+            client.getOrders().add(order);
+        }
+
+        if (request.getVolumes() != null) {
+            for (VolumeDTO volDTO : request.getVolumes()) {
+                volumeBean.createVolumeForOrder(order, volDTO);
+            }
+        }
+
+        return order;
+    }
+
     public Order find(String code) {
         List<Order> results = entityManager.createQuery(
                         "SELECT o FROM Order o WHERE o.code = :code", Order.class)
                 .setParameter("code", code)
                 .getResultList();
         return results.isEmpty() ? null : results.get(0);
+    }
+
+    public Order findByExternalOrCode(String orderId) {
+        Order direct = find(orderId);
+        if (direct != null) {
+            return direct;
+        }
+        Order prefixed = find("ENC-" + orderId);
+        if (prefixed != null) {
+            return prefixed;
+        }
+        try {
+            Long id = Long.parseLong(orderId);
+            return entityManager.find(Order.class, id);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public List<Order> getAll() {
@@ -52,5 +104,40 @@ public class OrderBean {
         }
         order.setStatus(status);
         return entityManager.merge(order);
+    }
+
+    public List<String> updateStatusAndDeactivateSensors(Order order, String newStatus) {
+        List<String> deactivatedSensors = new ArrayList<>();
+
+        if ("delivered".equalsIgnoreCase(order.getStatus())) {
+            return deactivatedSensors;
+        }
+
+        order.setStatus(newStatus);
+
+        if ("delivered".equalsIgnoreCase(newStatus) && order.getVolumes() != null) {
+            for (Volume volume : order.getVolumes()) {
+                volume.setStatus("delivered");
+                if (volume.getSensors() != null) {
+                    for (Sensor sensor : volume.getSensors()) {
+                        if (sensor.isActive()) {
+                            sensor.setActive(false);
+                            deactivatedSensors.add(sensor.getCode());
+                        }
+                    }
+                }
+            }
+        }
+
+        entityManager.merge(order);
+        return deactivatedSensors;
+    }
+
+    private Client findClientById(Long clientId) {
+        List<Client> results = entityManager.createQuery(
+                        "SELECT c FROM Client c WHERE c.clientId = :clientId", Client.class)
+                .setParameter("clientId", clientId)
+                .getResultList();
+        return results.isEmpty() ? null : results.get(0);
     }
 }
