@@ -12,6 +12,9 @@ public class ActiveSensorReadingDTO {
     private String unit;
     private Instant timestamp;
 
+    private Double latitude;
+    private Double longitude;
+
     public ActiveSensorReadingDTO() {
     }
 
@@ -22,12 +25,27 @@ public class ActiveSensorReadingDTO {
                                   String unit,
                                   Instant timestamp) {
 
+        this(sensorId, orderId, volumeId, lastReading,
+                unit, timestamp, null, null);
+    }
+
+    public ActiveSensorReadingDTO(String sensorId,
+                                  Long orderId,
+                                  Long volumeId,
+                                  Double lastReading,
+                                  String unit,
+                                  Instant timestamp,
+                                  Double latitude,
+                                  Double longitude) {
+
         this.sensorId = sensorId;
         this.orderId = orderId;
         this.volumeId = volumeId;
         this.lastReading = lastReading;
         this.unit = unit;
         this.timestamp = timestamp;
+        this.latitude = latitude;
+        this.longitude = longitude;
     }
 
     public String getSensorId() {
@@ -76,5 +94,21 @@ public class ActiveSensorReadingDTO {
 
     public void setTimestamp(Instant timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
     }
 }

@@ -6,14 +6,20 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.SensorDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.SensorMessageDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.SensorMessageResponseDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.SensorReadingDTO;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.ActiveSensorReadingDTO;
+
 import pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs.SensorBean;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs.SensorReadingBean;
+
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.SensorReading;
+
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityNotFoundException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyConstraintViolationException;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -31,19 +37,40 @@ public class SensorService {
     @EJB
     private SensorReadingBean sensorReadingBean;
 
+    // Listar todos os sensores
+    @GET
+    @Path("/")
+    public Response getAllSensors() {
+
+        return Response.ok(
+                SensorDTO.from(sensorBean.findAll())
+        ).build();
+    }
+
+    // Listar sensores associados a um volume
+    @GET
+    @Path("volume/{volumeCode}")
+    public Response getSensorsByVolume(
+            @PathParam("volumeCode") String volumeCode)
+            throws MyEntityNotFoundException {
+
+        return Response.ok(
+                SensorDTO.from(
+                        sensorBean.findByVolumeCode(volumeCode)
+                )
+        ).build();
+    }
+
+    // Receber mensagens dos sensores
     @POST
     @Path("{code}/messages")
     public Response receiveMessage(
             @PathParam("code") String code,
-            SensorMessageDTO message) {
+            SensorMessageDTO message)
+            throws MyEntityNotFoundException,
+            MyConstraintViolationException {
 
         Sensor sensor = sensorBean.findByCode(code);
-
-        if (sensor == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("Sensor not found")
-                    .build();
-        }
 
         if (!sensor.isActive()) {
 
@@ -59,9 +86,8 @@ public class SensorService {
         }
 
         if (message == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity("Message is required")
-                    .build();
+            throw new MyConstraintViolationException(
+                    "Message is required");
         }
 
         if (!sensor.getType().equalsIgnoreCase("GPS")) {
@@ -70,41 +96,8 @@ public class SensorService {
                     !sensor.getUnit().equalsIgnoreCase(
                             message.getUnit())) {
 
-                return Response.status(Response.Status.BAD_REQUEST)
-                        .entity("Invalid unit")
-                        .build();
-            }
-        }
-
-        boolean gps = sensor.getType().equalsIgnoreCase("GPS");
-
-        if (gps) {
-
-            if (message.getLatitude() == null ||
-                    message.getLongitude() == null ||
-                    message.getValue() != null ||
-                    !Double.isFinite(message.getLatitude()) ||
-                    !Double.isFinite(message.getLongitude()) ||
-                    message.getLatitude() < -90 ||
-                    message.getLatitude() > 90 ||
-                    message.getLongitude() < -180 ||
-                    message.getLongitude() > 180) {
-
-                return Response.status(Response.Status.BAD_REQUEST)
-                        .entity("Invalid GPS reading")
-                        .build();
-            }
-
-        } else {
-
-            if (message.getValue() == null ||
-                    !Double.isFinite(message.getValue()) ||
-                    message.getLatitude() != null ||
-                    message.getLongitude() != null) {
-
-                return Response.status(Response.Status.BAD_REQUEST)
-                        .entity("Invalid reading value")
-                        .build();
+                throw new MyConstraintViolationException(
+                        "Invalid unit");
             }
         }
 
@@ -116,6 +109,7 @@ public class SensorService {
         );
 
         if (reading == null) {
+
             return Response.ok(
                     new SensorMessageResponseDTO(
                             code,
@@ -138,18 +132,14 @@ public class SensorService {
         return Response.ok(response).build();
     }
 
+    // Consultar o histórico de um sensor
     @GET
     @Path("{code}/readings")
     public Response getReadings(
-            @PathParam("code") String code) {
+            @PathParam("code") String code)
+            throws MyEntityNotFoundException {
 
-        Sensor sensor = sensorBean.findByCode(code);
-
-        if (sensor == null) {
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity("Sensor not found")
-                    .build();
-        }
+        sensorBean.findByCode(code);
 
         return Response.ok(
                 SensorReadingDTO.from(
@@ -158,19 +148,23 @@ public class SensorService {
         ).build();
     }
 
+    // Consultar as últimas leituras dos sensores ativos
     @GET
     @Path("active/readings/{type}")
     public Response getActiveReadings(
             @PathParam("type") String type) {
 
-        List<Sensor> sensors = sensorBean.findActiveByType(type);
+        List<Sensor> sensors =
+                sensorBean.findActiveByType(type);
 
-        List<ActiveSensorReadingDTO> result = new ArrayList<>();
+        List<ActiveSensorReadingDTO> result =
+                new ArrayList<>();
 
         for (Sensor sensor : sensors) {
 
             SensorReading reading =
-                    sensorReadingBean.findLastReading(sensor.getCode());
+                    sensorReadingBean.findLastReading(
+                            sensor.getCode());
 
             if (reading == null) {
                 continue;
@@ -184,7 +178,10 @@ public class SensorService {
                             Long.parseLong(sensor.getVolume().getCode()),
                             reading.getReadingValue(),
                             sensor.getUnit(),
-                            reading.getTimestamp().toInstant(ZoneOffset.UTC)
+                            reading.getTimestamp()
+                                    .toInstant(ZoneOffset.UTC),
+                            reading.getLatitude(),
+                            reading.getLongitude()
                     );
 
             result.add(dto);

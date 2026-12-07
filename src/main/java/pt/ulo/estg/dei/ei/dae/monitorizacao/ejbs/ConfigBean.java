@@ -1,3 +1,4 @@
+
 package pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs;
 
 import jakarta.annotation.PostConstruct;
@@ -6,22 +7,18 @@ import jakarta.ejb.Singleton;
 import jakarta.ejb.Startup;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Client;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Order;
-import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 
 @Singleton
 @Startup
 public class ConfigBean {
+
     @EJB
     private UserBean userBean;
-
-    @EJB
-    private OrderBean orderBean;
-
-    @EJB
-    private VolumeBean volumeBean;
 
     @EJB
     private SensorReadingBean sensorReadingBean;
@@ -31,66 +28,141 @@ public class ConfigBean {
 
     @PostConstruct
     public void populateDB() {
-        System.out.println("A inicializar base de dados de Monitorização...");
 
         try {
+
+            System.out.println(
+                    "A inicializar base de dados de Monitorização...");
+
             // Utilizadores
-            userBean.createManager("gestor1", "1234", "Carlos Gestor", "gestor@embalagens.pt");
-            userBean.createLogisticsOperator("logistica1", "1234", "Sistema Logística", "logistica@embalagens.pt");
-            userBean.createClient("maria", "1234", "Maria Silva", "maria@cliente.pt", 10001L);
+            userBean.createManager(
+                    "gestor1", "1234",
+                    "Carlos Gestor", "gestor@embalagens.pt");
+
+            userBean.createLogisticsOperator(
+                    "logistica1", "1234",
+                    "Sistema Logística", "logistica@embalagens.pt");
+
+            userBean.createClient(
+                    "maria", "1234",
+                    "Maria Silva", "maria@cliente.pt", 10001L);
 
             entityManager.flush();
 
-            // Dados iniciais de Encomendas e Volumes (ENC-001 e ENC-002)
-            orderBean.create("ENC-001", "IN_TRANSIT", "maria");
-            orderBean.create("ENC-002", "PENDING", "maria");
+            // Cliente
+            Client client = entityManager.find(
+                    Client.class, "maria");
 
-            volumeBean.create("VOL-101", "Caixa isotérmica vacinas", "IN_TRANSIT", 2.0, 8.0, "ENC-001");
-            volumeBean.create("VOL-102", "Embalagem reagentes sensíveis", "IN_TRANSIT", 15.0, 25.0, "ENC-001");
-            volumeBean.create("VOL-201", "Contentor amostras clínicas", "PACKED", 2.0, 6.0, "ENC-002");
+            // Encomenda
+            Order order = new Order(
+                    "23456",
+                    "IN_TRANSIT",
+                    client
+            );
 
-            // Dados de teste de Sensores e Leituras (Encomenda 23456)
-            Client client = entityManager.find(Client.class, "maria");
-
-            Order order = new Order("23456", "IN_TRANSIT", client);
             entityManager.persist(order);
 
-            Volume volume1 = new Volume("1", "Gelados de morango XPTO", "IN_TRANSIT", -25.0, -15.0, order);
+            // Volume 1 - Gelados
+            Volume volume1 = new Volume(
+                    "1",
+                    "Gelados de morango XPTO",
+                    "IN_TRANSIT",
+                    -25.0,
+                    -15.0,
+                    order
+            );
+
             entityManager.persist(volume1);
             order.getVolumes().add(volume1);
 
-            Volume volume2 = new Volume("2", "Aparelho de televisão modelo ABC", "IN_TRANSIT", null, null, order);
+            // Volume 2 - Televisão ABC
+            Volume volume2 = new Volume(
+                    "2",
+                    "Aparelho de televisão modelo ABC",
+                    "IN_TRANSIT",
+                    null,
+                    null,
+                    order
+            );
+
             entityManager.persist(volume2);
             order.getVolumes().add(volume2);
 
-            Volume volume3 = new Volume("3", "Aparelho de televisão modelo BCE", "IN_TRANSIT", null, null, order);
+            // Volume 3 - Televisão BCE
+            Volume volume3 = new Volume(
+                    "3",
+                    "Aparelho de televisão modelo BCE",
+                    "IN_TRANSIT",
+                    null,
+                    null,
+                    order
+            );
+
             entityManager.persist(volume3);
             order.getVolumes().add(volume3);
 
-            createSensor("TEMP-001", "TEMPERATURE", "Celsius", volume1);
-            createSensor("PRES-001", "PRESSURE", "hPa", volume1);
-            createSensor("GPS-002", "GPS", "lat/lon", volume2);
-            createSensor("ACC-002", "ACCELERATION", "g", volume2);
-            createSensor("GPS-003", "GPS", "lat/lon", volume3);
-            createSensor("ACC-003", "ACCELERATION", "g", volume3);
+            // Sensores do volume 1
+            createSensor(
+                    "TEMP-001", "TEMPERATURE",
+                    "Celsius", volume1);
+
+            createSensor(
+                    "PRES-001", "PRESSURE",
+                    "hPa", volume1);
+
+            // Sensores do volume 2
+            createSensor(
+                    "GPS-002", "GPS",
+                    "lat/lon", volume2);
+
+            createSensor(
+                    "ACC-002", "ACCELERATION",
+                    "g", volume2);
+
+            // Sensores do volume 3
+            createSensor(
+                    "GPS-003", "GPS",
+                    "lat/lon", volume3);
+
+            createSensor(
+                    "ACC-003", "ACCELERATION",
+                    "g", volume3);
 
             entityManager.flush();
 
-            sensorReadingBean.create("TEMP-001", -18.5, null, null);
-            sensorReadingBean.create("PRES-001", 1013.25, null, null);
-            sensorReadingBean.create("GPS-002", null, 39.7436, -8.8071);
-            sensorReadingBean.create("ACC-002", 5.0, null, null);
-            sensorReadingBean.create("GPS-003", null, 39.7500, -8.8100);
+            // Leituras iniciais
+            sensorReadingBean.create(
+                    "TEMP-001", -18.5, null, null);
 
-            System.out.println("Base de dados inicializada com sucesso!");
+            sensorReadingBean.create(
+                    "PRES-001", 1013.25, null, null);
+
+            sensorReadingBean.create(
+                    "GPS-002", null, 39.7436, -8.8071);
+
+            sensorReadingBean.create(
+                    "ACC-002", 5.0, null, null);
+
+            sensorReadingBean.create(
+                    "GPS-003", null, 39.7500, -8.8100);
+
+            System.out.println(
+                    "Dados de teste dos sensores criados!");
+
         } catch (Exception e) {
-            System.err.println("Erro ao popular a base de dados: " + e.getMessage());
-            e.printStackTrace();
+            throw new IllegalStateException(
+                    "Erro ao inicializar a base de dados", e);
         }
     }
 
-    private void createSensor(String code, String type, String unit, Volume volume) {
-        Sensor sensor = new Sensor(code, type, unit, volume);
+    private void createSensor(String code,
+                              String type,
+                              String unit,
+                              Volume volume) {
+
+        Sensor sensor = new Sensor(
+                code, type, unit, volume);
+
         entityManager.persist(sensor);
         volume.getSensors().add(sensor);
     }

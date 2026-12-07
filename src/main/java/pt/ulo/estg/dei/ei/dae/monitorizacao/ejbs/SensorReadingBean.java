@@ -11,6 +11,9 @@ import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Sensor;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.SensorReading;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
 
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityNotFoundException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyConstraintViolationException;
+
 import java.util.List;
 
 @Stateless
@@ -28,8 +31,18 @@ public class SensorReadingBean {
                 .getResultList();
     }
 
-    public SensorReading find(Long id) {
-        return entityManager.find(SensorReading.class, id);
+    public SensorReading find(Long id)
+            throws MyEntityNotFoundException {
+
+        SensorReading reading =
+                entityManager.find(SensorReading.class, id);
+
+        if (reading == null) {
+            throw new MyEntityNotFoundException(
+                    "Reading with id " + id + " not found");
+        }
+
+        return reading;
     }
 
     public List<SensorReading> findBySensor(String code) {
@@ -40,6 +53,7 @@ public class SensorReadingBean {
     }
 
     public SensorReading findLastReading(String code) {
+
         List<SensorReading> readings = entityManager
                 .createNamedQuery("getReadingsBySensor", SensorReading.class)
                 .setParameter("code", code)
@@ -54,13 +68,11 @@ public class SensorReadingBean {
     }
 
     public SensorReading create(String code, Double value,
-                                Double latitude, Double longitude) {
+                                Double latitude, Double longitude)
+            throws MyEntityNotFoundException,
+            MyConstraintViolationException {
 
         Sensor sensor = sensorBean.findByCode(code);
-
-        if (sensor == null) {
-            throw new IllegalArgumentException("Sensor not found");
-        }
 
         if (!sensor.isActive()) {
             return null;
@@ -72,7 +84,8 @@ public class SensorReadingBean {
 
             if (latitude == null || longitude == null ||
                     value != null) {
-                throw new IllegalArgumentException(
+
+                throw new MyConstraintViolationException(
                         "Invalid GPS reading");
             }
 
@@ -80,7 +93,8 @@ public class SensorReadingBean {
                     !Double.isFinite(longitude) ||
                     latitude < -90 || latitude > 90 ||
                     longitude < -180 || longitude > 180) {
-                throw new IllegalArgumentException(
+
+                throw new MyConstraintViolationException(
                         "Invalid GPS coordinates");
             }
 
@@ -90,7 +104,8 @@ public class SensorReadingBean {
 
             if (value == null || !Double.isFinite(value) ||
                     latitude != null || longitude != null) {
-                throw new IllegalArgumentException(
+
+                throw new MyConstraintViolationException(
                         "Invalid reading value");
             }
 
