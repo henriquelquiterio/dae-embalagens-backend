@@ -82,3 +82,51 @@ Accept: application/json
 ### Teste 13 - Histórico de um sensor inexistente
 GET {{baseUrl}}/sensors/TESTE-999/readings
 Accept: application/json
+
+### Teste 14 - Sensor inexistente (404)
+POST {{baseUrl}}/sensors/TESTE-999/messages
+Content-Type: application/json
+
+{
+  "value": 20.0,
+  "unit": "Celsius"
+}
+
+### Teste 15 - Unidade inválida (400)
+POST {{baseUrl}}/sensors/TEMP-001/messages
+Content-Type: application/json
+
+{
+  "value": -19.5,
+  "unit": "kg"
+}
+
+### Teste 16 - Coordenadas GPS inválidas (400)
+POST {{baseUrl}}/sensors/GPS-002/messages
+Content-Type: application/json
+
+{
+  "latitude": 150.0,
+  "longitude": -8.8071
+}
+
+### Teste 17 - Valor em falta (400)
+POST {{baseUrl}}/sensors/TEMP-001/messages
+Content-Type: application/json
+
+{
+  "unit": "Celsius"
+}
+
+### Teste 18 - Histórico de sensor inexistente (404)
+GET {{baseUrl}}/sensors/TESTE-999/readings
+Accept: application/json
+
+### Teste 19 - Leitura válida (200)
+POST {{baseUrl}}/sensors/TEMP-001/messages
+Content-Type: application/json
+
+{
+  "value": -20.5,
+  "unit": "Celsius"
+}
