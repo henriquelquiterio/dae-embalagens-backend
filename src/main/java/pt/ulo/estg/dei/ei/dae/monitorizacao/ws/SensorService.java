@@ -148,7 +148,18 @@ public class SensorService {
         ).build();
     }
 
+    // EP03 - Endpoint com QueryParam
+    @GET
+    @Path("active/readings")
+    public Response getActiveReadingsByQuery(
+            @DefaultValue("temperature")
+            @QueryParam("type") String type) {
+
+        return getActiveReadings(type);
+    }
+
     // Consultar as últimas leituras dos sensores ativos
+    // Endpoint mantido para compatibilidade com o frontend
     @GET
     @Path("active/readings/{type}")
     public Response getActiveReadings(
