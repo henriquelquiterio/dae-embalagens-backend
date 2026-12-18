@@ -33,6 +33,9 @@ services:
 
       - DATASOURCE_NAME
       - DATASOURCE_JNDI
+
+      - JWT_SECRET
+      - JWT_EXPIRATION_SECONDS
     depends_on:
       - dbserver
       - mailserver

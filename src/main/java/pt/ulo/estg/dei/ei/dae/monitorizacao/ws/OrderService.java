@@ -2,8 +2,10 @@ package pt.ulo.estg.dei.ei.dae.monitorizacao.ws;
 
 import jakarta.ejb.EJB;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.dtos.*;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs.OrderBean;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.ejbs.VolumeBean;
@@ -14,6 +16,11 @@ import pt.ulo.estg.dei.ei.dae.monitorizacao.entities.Volume;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyConstraintViolationException;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityExistsException;
 import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyEntityNotFoundException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyForbiddenException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.exceptions.MyUnauthorizedException;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.security.AllowedRoles;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.security.AuthenticatedUser;
+import pt.ulo.estg.dei.ei.dae.monitorizacao.security.SecurityHelper;
 
 import java.util.*;
 
@@ -28,18 +35,26 @@ public class OrderService {
     @EJB
     private VolumeBean volumeBean;
 
-    // Listar todas as encomendas (para a página inicial de encomendas no frontend)
+    // EP08 - Manager vê todas as encomendas; Client vê apenas as suas
     @GET
-    public Response getAllOrders() {
-        List<OrderDTO> orders = orderBean.getAllWithDetails()
+    @AllowedRoles({SecurityHelper.ROLE_MANAGER, SecurityHelper.ROLE_CLIENT})
+    public Response getAllOrders(@Context SecurityContext securityContext)
+            throws MyUnauthorizedException {
+        AuthenticatedUser authUser = SecurityHelper.getAuthenticatedUser(securityContext);
+        List<Order> orderEntities = SecurityHelper.isClient(securityContext)
+                ? orderBean.getByClientWithDetails(authUser.username())
+                : orderBean.getAllWithDetails();
+
+        List<OrderDTO> orders = orderEntities
                 .stream()
                 .map(this::toOrderDTO)
                 .toList();
         return Response.ok(orders).build();
     }
 
-    // EP01 - Criar nova encomenda com volumes e sensores
+    // EP03 - Criar nova encomenda com volumes e sensores (LogisticsOperator)
     @POST
+    @AllowedRoles({SecurityHelper.ROLE_LOGISTICS})
     public Response createOrder(OrderDTO request)
             throws MyEntityExistsException, MyEntityNotFoundException, MyConstraintViolationException {
         Order created = orderBean.createFromDTO(request);
@@ -53,17 +68,23 @@ public class OrderService {
         return Response.status(Response.Status.CREATED).entity(responseBody).build();
     }
 
-    // EP09 - Consultar detalhes de uma encomenda (cliente, volumes e sensores)
+    // EP10 - Consultar detalhes de uma encomenda (Manager ou Client dono)
     @GET
     @Path("/{orderId}")
-    public Response getOrderDetails(@PathParam("orderId") String orderId) throws MyEntityNotFoundException {
+    @AllowedRoles({SecurityHelper.ROLE_MANAGER, SecurityHelper.ROLE_CLIENT})
+    public Response getOrderDetails(@PathParam("orderId") String orderId,
+                                    @Context SecurityContext securityContext)
+            throws MyEntityNotFoundException, MyUnauthorizedException, MyForbiddenException {
         Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
+        Long ownerClientId = order.getClient() != null ? order.getClient().getClientId() : null;
+        SecurityHelper.ensureClientAccess(securityContext, ownerClientId);
         return Response.ok(toOrderDTO(order)).build();
     }
 
-    // EP05 - Atualizar estado da encomenda (ex.: "delivered") e desativar sensores ativos
+    // EP06 - Atualizar estado da encomenda e desativar sensores (LogisticsOperator)
     @PATCH
     @Path("/{orderId}/status")
+    @AllowedRoles({SecurityHelper.ROLE_LOGISTICS})
     public Response updateOrderStatus(@PathParam("orderId") String orderId, StatusUpdateDTO body)
             throws MyEntityNotFoundException, MyConstraintViolationException {
         if (body == null || body.getStatus() == null || body.getStatus().isBlank()) {
@@ -81,9 +102,10 @@ public class OrderService {
         return Response.ok(responseBody).build();
     }
 
-    // EP06 - Adicionar volumes adicionais (e sensores) a uma encomenda existente
+    // EP04 - Adicionar volumes a uma encomenda existente (LogisticsOperator)
     @POST
     @Path("/{orderId}/volumes")
+    @AllowedRoles({SecurityHelper.ROLE_LOGISTICS})
     public Response addVolumesToOrder(@PathParam("orderId") String orderId, VolumesRequestDTO request)
             throws MyEntityNotFoundException, MyEntityExistsException, MyConstraintViolationException {
         Order order = orderBean.findWithDetailsByExternalOrCode(orderId);
@@ -105,9 +127,10 @@ public class OrderService {
         return Response.status(Response.Status.CREATED).entity(responseBody).build();
     }
 
-    // EP07 - Atualizar estado de um volume (ex.: "delivered"), desativar sensores e atualizar encomenda se aplicável
+    // EP05 - Atualizar estado de um volume e desativar sensores (LogisticsOperator)
     @PATCH
     @Path("/{orderId}/volumes/{volumeId}/status")
+    @AllowedRoles({SecurityHelper.ROLE_LOGISTICS})
     public Response updateVolumeStatus(@PathParam("orderId") String orderId,
                                        @PathParam("volumeId") String volumeId,
                                        StatusUpdateDTO body)
