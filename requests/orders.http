@@ -1,10 +1,65 @@
-@baseUrl = http://localhost:8080/monitorizacao/api
+@baseUrl = http://127.0.0.1:8080/monitorizacao/api
 
-### Listar todas as encomendas (espera 200 OK)
+### Auth - Login LogisticsOperator
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "logistica1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("logisticsToken", String(response.body).trim());
+%}
+
+### Auth - Login Manager
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "gestor1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("managerToken", String(response.body).trim());
+%}
+
+### Auth - Login Client Maria (10001)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "maria",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("mariaToken", String(response.body).trim());
+%}
+
+### Listar todas as encomendas como Manager (espera 200 OK - vê 23456 e 23458)
+GET {{baseUrl}}/orders
+Authorization: Bearer {{managerToken}}
+
+### Listar encomendas como Maria (espera 200 OK - vê apenas as dela, não vê 23458)
+GET {{baseUrl}}/orders
+Authorization: Bearer {{mariaToken}}
+
+### Listar encomendas como LogisticsOperator (espera 403 Forbidden)
+GET {{baseUrl}}/orders
+Authorization: Bearer {{logisticsToken}}
+
+### Listar encomendas sem token (espera 401 Unauthorized)
 GET {{baseUrl}}/orders
 
-### EP01 - Criar nova encomenda com volumes e sensores (espera 201 Created)
+### EP03 - Criar nova encomenda 23457 como LogisticsOperator (espera 201 Created)
 POST {{baseUrl}}/orders
+Authorization: Bearer {{logisticsToken}}
 Content-Type: application/json
 
 {
@@ -31,8 +86,20 @@ Content-Type: application/json
   ]
 }
 
-### EP01 (duplicado) - Deve devolver 409 Conflict
+### EP03 - Criar encomenda como Manager (espera 403 Forbidden)
 POST {{baseUrl}}/orders
+Authorization: Bearer {{managerToken}}
+Content-Type: application/json
+
+{
+  "orderId": 23499,
+  "clientId": 10001,
+  "volumes": []
+}
+
+### EP03 (duplicado) - Deve devolver 409 Conflict
+POST {{baseUrl}}/orders
+Authorization: Bearer {{logisticsToken}}
 Content-Type: application/json
 
 {
@@ -41,11 +108,17 @@ Content-Type: application/json
   "volumes": []
 }
 
-### EP09 - Consultar detalhes da encomenda (espera 200 OK)
+### EP10 - Consultar detalhes da encomenda 23457 como Manager (espera 200 OK)
 GET {{baseUrl}}/orders/23457
+Authorization: Bearer {{managerToken}}
 
-### EP06 - Adicionar novo volume e sensor à encomenda (espera 201 Created)
+### EP10 - Maria tenta consultar encomenda 23458 do João (espera 403 Forbidden)
+GET {{baseUrl}}/orders/23458
+Authorization: Bearer {{mariaToken}}
+
+### EP04 - Adicionar novo volume e sensor à encomenda 23457 (espera 201 Created)
 POST {{baseUrl}}/orders/23457/volumes
+Authorization: Bearer {{logisticsToken}}
 Content-Type: application/json
 
 {
@@ -61,16 +134,18 @@ Content-Type: application/json
   ]
 }
 
-### EP07 - Marcar volume 10 como entregue (espera 200 OK e desativa TEMP-010)
+### EP05 - Marcar volume 10 como entregue (espera 200 OK e desativa TEMP-010)
 PATCH {{baseUrl}}/orders/23457/volumes/10/status
+Authorization: Bearer {{logisticsToken}}
 Content-Type: application/json
 
 {
   "status": "delivered"
 }
 
-### EP05 - Marcar encomenda como entregue (espera 200 OK e desativa restantes sensores)
+### EP06 - Marcar encomenda 23457 como entregue (espera 200 OK e desativa restantes sensores)
 PATCH {{baseUrl}}/orders/23457/status
+Authorization: Bearer {{logisticsToken}}
 Content-Type: application/json
 
 {

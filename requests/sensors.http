@@ -1,7 +1,62 @@
-
 @baseUrl = http://127.0.0.1:8080/monitorizacao/api
 
-### Teste 1 - Sensor de temperatura
+### Auth - Login Manager
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "gestor1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("managerToken", String(response.body).trim());
+%}
+
+### Auth - Login Client Maria (10001)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "maria",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("mariaToken", String(response.body).trim());
+%}
+
+### Auth - Login Client João (10002)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "joao",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("joaoToken", String(response.body).trim());
+%}
+
+### Auth - Login LogisticsOperator
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "logistica1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("logisticsToken", String(response.body).trim());
+%}
+
+### Teste 1 - Sensor de temperatura (público, sem token)
 POST {{baseUrl}}/sensors/TEMP-001/messages
 Content-Type: application/json
 
@@ -10,7 +65,7 @@ Content-Type: application/json
   "unit": "Celsius"
 }
 
-### Teste 2 - Sensor de pressão
+### Teste 2 - Sensor de pressão (público, sem token)
 POST {{baseUrl}}/sensors/PRES-001/messages
 Content-Type: application/json
 
@@ -19,7 +74,7 @@ Content-Type: application/json
   "unit": "hPa"
 }
 
-### Teste 3 - Sensor de aceleração
+### Teste 3 - Sensor de aceleração (público, sem token)
 POST {{baseUrl}}/sensors/ACC-002/messages
 Content-Type: application/json
 
@@ -28,7 +83,7 @@ Content-Type: application/json
   "unit": "g"
 }
 
-### Teste 4 - Sensor GPS
+### Teste 4 - Sensor GPS (público, sem token)
 POST {{baseUrl}}/sensors/GPS-002/messages
 Content-Type: application/json
 
@@ -37,7 +92,7 @@ Content-Type: application/json
   "longitude": -8.8071
 }
 
-### Teste 5 - Sensor inexistente
+### Teste 5 - Sensor inexistente (espera 404)
 POST {{baseUrl}}/sensors/TESTE-999/messages
 Content-Type: application/json
 
@@ -46,7 +101,7 @@ Content-Type: application/json
   "unit": "Celsius"
 }
 
-### Teste 6 - Unidade inválida
+### Teste 6 - Unidade inválida (espera 400)
 POST {{baseUrl}}/sensors/TEMP-001/messages
 Content-Type: application/json
 
@@ -55,53 +110,7 @@ Content-Type: application/json
   "unit": "kg"
 }
 
-### Teste 7 - Última leitura dos sensores de temperatura ativos
-GET {{baseUrl}}/sensors/active/readings/temperature
-Accept: application/json
-
-### Teste 8 - Última leitura dos sensores de pressão ativos
-GET {{baseUrl}}/sensors/active/readings/pressure
-Accept: application/json
-
-### Teste 9 - Última leitura dos sensores de aceleração ativos
-GET {{baseUrl}}/sensors/active/readings/acceleration
-Accept: application/json
-
-### Teste 10 - Histórico de temperatura
-GET {{baseUrl}}/sensors/TEMP-001/readings
-Accept: application/json
-
-### Teste 11 - Histórico de GPS
-GET {{baseUrl}}/sensors/GPS-002/readings
-Accept: application/json
-
-### Teste 12 - Histórico de aceleração
-GET {{baseUrl}}/sensors/ACC-002/readings
-Accept: application/json
-
-### Teste 13 - Histórico de um sensor inexistente
-GET {{baseUrl}}/sensors/TESTE-999/readings
-Accept: application/json
-
-### Teste 14 - Sensor inexistente (404)
-POST {{baseUrl}}/sensors/TESTE-999/messages
-Content-Type: application/json
-
-{
-  "value": 20.0,
-  "unit": "Celsius"
-}
-
-### Teste 15 - Unidade inválida (400)
-POST {{baseUrl}}/sensors/TEMP-001/messages
-Content-Type: application/json
-
-{
-  "value": -19.5,
-  "unit": "kg"
-}
-
-### Teste 16 - Coordenadas GPS inválidas (400)
+### Teste 7 - Coordenadas GPS inválidas (espera 400)
 POST {{baseUrl}}/sensors/GPS-002/messages
 Content-Type: application/json
 
@@ -110,7 +119,7 @@ Content-Type: application/json
   "longitude": -8.8071
 }
 
-### Teste 17 - Valor em falta (400)
+### Teste 8 - Valor em falta (espera 400)
 POST {{baseUrl}}/sensors/TEMP-001/messages
 Content-Type: application/json
 
@@ -118,15 +127,61 @@ Content-Type: application/json
   "unit": "Celsius"
 }
 
-### Teste 18 - Histórico de sensor inexistente (404)
-GET {{baseUrl}}/sensors/TESTE-999/readings
+### EP13 - Listar todos os sensores como Manager (espera 200 OK)
+GET {{baseUrl}}/sensors
+Authorization: Bearer {{managerToken}}
 Accept: application/json
 
-### Teste 19 - Leitura válida (200)
-POST {{baseUrl}}/sensors/TEMP-001/messages
-Content-Type: application/json
+### EP13 - Listar todos os sensores como Maria (espera 403 Forbidden)
+GET {{baseUrl}}/sensors
+Authorization: Bearer {{mariaToken}}
+Accept: application/json
 
-{
-  "value": -20.5,
-  "unit": "Celsius"
-}
+### EP13 - Listar todos os sensores sem token (espera 401 Unauthorized)
+GET {{baseUrl}}/sensors
+Accept: application/json
+
+### Teste 9 - Última leitura dos sensores de temperatura ativos como Manager (vê TEMP-001 e TEMP-002)
+GET {{baseUrl}}/sensors/active/readings/temperature
+Authorization: Bearer {{managerToken}}
+Accept: application/json
+
+### Teste 10 - Última leitura dos sensores de temperatura ativos como Maria (vê apenas TEMP-001)
+GET {{baseUrl}}/sensors/active/readings/temperature
+Authorization: Bearer {{mariaToken}}
+Accept: application/json
+
+### Teste 11 - Última leitura dos sensores ativos como LogisticsOperator (espera 403 Forbidden)
+GET {{baseUrl}}/sensors/active/readings/temperature
+Authorization: Bearer {{logisticsToken}}
+Accept: application/json
+
+### Teste 12 - Histórico de temperatura como Manager (espera 200 OK)
+GET {{baseUrl}}/sensors/TEMP-001/readings
+Authorization: Bearer {{managerToken}}
+Accept: application/json
+
+### Teste 13 - Maria tenta ler sensor TEMP-002 do João (espera 403 Forbidden)
+GET {{baseUrl}}/sensors/TEMP-002/readings
+Authorization: Bearer {{mariaToken}}
+Accept: application/json
+
+### Teste 14 - João lê o próprio sensor TEMP-002 (espera 200 OK)
+GET {{baseUrl}}/sensors/TEMP-002/readings
+Authorization: Bearer {{joaoToken}}
+Accept: application/json
+
+### Teste 15 - Histórico de GPS como Manager (espera 200 OK)
+GET {{baseUrl}}/sensors/GPS-002/readings
+Authorization: Bearer {{managerToken}}
+Accept: application/json
+
+### Teste 16 - Histórico de aceleração como Manager (espera 200 OK)
+GET {{baseUrl}}/sensors/ACC-002/readings
+Authorization: Bearer {{managerToken}}
+Accept: application/json
+
+### Teste 17 - Histórico de sensor inexistente como Manager (espera 404 Not Found)
+GET {{baseUrl}}/sensors/TESTE-999/readings
+Authorization: Bearer {{managerToken}}
+Accept: application/json

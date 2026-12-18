@@ -25,6 +25,9 @@ public class OrderBean {
     @EJB
     private VolumeBean volumeBean;
 
+    @EJB
+    private UserBean userBean;
+
     public Order create(String code, String status, String clientUsername) throws MyEntityNotFoundException, MyEntityExistsException {
         if (find(code) != null) {
             throw new MyEntityExistsException("A encomenda já existe: " + code);
@@ -53,7 +56,7 @@ public class OrderBean {
             throw new MyEntityExistsException("A encomenda " + request.getOrderId() + " já existe.");
         }
 
-        Client client = findClientById(request.getClientId());
+        Client client = userBean.findClientByClientId(request.getClientId());
         if (client == null) {
             throw new MyEntityNotFoundException("Cliente não encontrado com ID: " + request.getClientId());
         }
@@ -177,6 +180,28 @@ public class OrderBean {
                 .getResultList();
     }
 
+    public List<Order> getByClientWithDetails(String clientUsername) {
+        List<Order> orders = entityManager.createQuery(
+                        "SELECT DISTINCT o FROM Order o " +
+                                "LEFT JOIN FETCH o.client " +
+                                "LEFT JOIN FETCH o.volumes " +
+                                "WHERE o.client.username = :username " +
+                                "ORDER BY o.createdAt DESC, o.id DESC", Order.class)
+                .setParameter("username", clientUsername)
+                .getResultList();
+
+        if (!orders.isEmpty()) {
+            entityManager.createQuery(
+                            "SELECT DISTINCT v FROM Volume v " +
+                                    "LEFT JOIN FETCH v.sensors " +
+                                    "WHERE v.order IN :orders", Volume.class)
+                    .setParameter("orders", orders)
+                    .getResultList();
+        }
+
+        return orders;
+    }
+
     public List<String> updateStatusAndDeactivateSensors(String orderId, String newStatus)
             throws MyEntityNotFoundException, MyConstraintViolationException {
         if (newStatus == null || newStatus.isBlank()) {
@@ -208,13 +233,5 @@ public class OrderBean {
 
         entityManager.flush();
         return deactivatedSensors;
-    }
-
-    private Client findClientById(Long clientId) {
-        List<Client> results = entityManager.createQuery(
-                        "SELECT c FROM Client c WHERE c.clientId = :clientId", Client.class)
-                .setParameter("clientId", clientId)
-                .getResultList();
-        return results.isEmpty() ? null : results.get(0);
     }
 }

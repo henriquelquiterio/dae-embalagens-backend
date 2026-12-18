@@ -1,0 +1,106 @@
+@baseUrl = http://localhost:8080/monitorizacao/api
+
+### EP01 - Login Manager (espera 200 text/plain)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "gestor1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("managerToken", String(response.body).trim());
+%}
+
+### EP01 - Login LogisticsOperator (espera 200 text/plain)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "logistica1",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("logisticsToken", String(response.body).trim());
+%}
+
+### EP01 - Login Client Maria (10001) (espera 200 text/plain)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "maria",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("mariaToken", String(response.body).trim());
+%}
+
+### EP01 - Login Client João (10002) (espera 200 text/plain)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "joao",
+  "password": "1234"
+}
+
+> {%
+    client.global.set("joaoToken", String(response.body).trim());
+%}
+
+### EP01 - Credenciais inválidas (espera 401)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+Accept: text/plain
+
+{
+  "username": "maria",
+  "password": "errada"
+}
+
+### EP02 - Dados do Manager (sem clientId)
+GET {{baseUrl}}/auth/user
+Authorization: Bearer {{managerToken}}
+Accept: application/json
+
+### EP02 - Dados do LogisticsOperator (sem clientId)
+GET {{baseUrl}}/auth/user
+Authorization: Bearer {{logisticsToken}}
+Accept: application/json
+
+### EP02 - Dados da Maria (com clientId 10001)
+GET {{baseUrl}}/auth/user
+Authorization: Bearer {{mariaToken}}
+Accept: application/json
+
+### Segurança - EP02 sem token (espera 401)
+GET {{baseUrl}}/auth/user
+Accept: application/json
+
+### Segurança - EP02 com token inválido (espera 401)
+GET {{baseUrl}}/auth/user
+Authorization: Bearer token.invalido.aqui
+Accept: application/json
+
+### Segurança - GET /orders sem token (espera 401)
+GET {{baseUrl}}/orders
+Accept: application/json
+
+### Segurança - EP07 sem token passa o filtro de autenticação
+# Nota: enquanto o Membro 3 não mudar /messages para /readings, deve devolver 404 (e NÃO 401)
+POST {{baseUrl}}/sensors/TEMP-001/readings
+Content-Type: application/json
+Accept: application/json
+
+{
+  "value": -18.5,
+  "unit": "Celsius"
+}
